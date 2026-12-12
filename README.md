@@ -43,7 +43,7 @@ Use only on a trusted local network. The current HTTP control, API and OTA confi
 - Long-term deep-sleep current and battery protection are not validated.
 - Multiple saved Wi-Fi networks and persistent artwork caching are not implemented. Credential persistence and rollback on connection failure need further testing.
 - DLNA compatibility and artwork depend on the source/server. USB stability has been reported on the development unit, not independently validated across hardware.
-- This source package does not include a prebuilt firmware binary. The publication configuration has not been rebuilt on target hardware.
+- This source package does not include a prebuilt firmware binary. The publication source was successfully compiled on Windows using ESPHome Device Builder on 2026-12-12, with an isolated test configuration and local secrets. The resulting firmware has not been flashed or runtime-tested. Do not distribute binaries built with personal Wi-Fi credentials.
 
 ## Licensing status
 
