@@ -43,7 +43,7 @@ Use only on a trusted local network. Native ESPHome API encryption and OTA passw
 - Long-term deep-sleep current and battery protection are not validated.
 - Multiple saved Wi-Fi networks and persistent artwork caching are not implemented. Credential persistence and rollback on connection failure need further testing.
 - DLNA compatibility and artwork depend on the source/server. USB stability has been reported on the development unit, not independently validated across hardware.
-- This source package does not include a prebuilt firmware binary. The publication source was successfully compiled on Windows using ESPHome Device Builder on 2026-12-12, with an isolated test configuration and local secrets. That build predates the API encryption and OTA password changes; the updated configuration requires a fresh validation/build. The resulting firmware has not been flashed or runtime-tested. Do not distribute binaries built with personal Wi-Fi credentials.
+- This source package does not include a prebuilt firmware binary. The publication source was successfully compiled on Windows using ESPHome Device Builder on 2026-12-12, with an isolated test configuration and local secrets. The updated configuration with API encryption and OTA password protection also passed validation and compilation on 2026-12-12, as reported by the project owner. Neither publication test build has been flashed or runtime-tested. Do not distribute binaries built with personal Wi-Fi credentials.
 
 ## Licensing status
 
