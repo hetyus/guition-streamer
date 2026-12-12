@@ -47,4 +47,4 @@ Use only on a trusted local network. The current HTTP control, API and OTA confi
 
 ## Licensing status
 
-See `THIRD_PARTY.md`. This is a review candidate, not an authorized open-source release until source provenance and licensing are confirmed.
+Original Guition Streamer code is licensed under GPL-3.0-only (see `LICENSE`). Third-party material retains its applicable licenses. See `THIRD_PARTY.md`. Public release remains pending completion of source provenance and third-party notice review.
