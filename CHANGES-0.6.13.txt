@@ -1,0 +1,1 @@
+Diagnostic direct UAC callback to I2S, no software queue, worker or interpolation. Retain manual source selection, battery and DMA auto_clear. Log stop reasons and maximum I2S write duration. Fix YAML conditional lambda. No hardware clock tuning or sleep changes.

@@ -1,0 +1,1 @@
+USB task affinity core 1, TinyUSB priority 12, speaker priority 10; CPU 240 MHz. Existing I2S transport unchanged. Gain slew limiter, EQ toggle (RAM only), USB metadata layout fix. Windows volume range not changed: callback already receives linear percentage in archived UAC source. Build and hardware untested.

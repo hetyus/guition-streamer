@@ -1,0 +1,1 @@
+Move USB PCM and output arrays to static storage (single USB worker). Increase worker stack from 6144 to 8192 bytes. Preserve buffering and playback logic. Build and hardware test pending.

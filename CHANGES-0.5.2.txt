@@ -1,0 +1,1 @@
+Experimental: bounded PSRAM decoded radio logo cache (40 entries, URL key, volatile). Cold misses retain pre-play wait to avoid known audio glitches. Cache hits bypass network. Center HTTP images. Media-change saver wake toggle on ESPHome web port 8080. Compact metadata layout. No partition changes, persistent cache deferred. No full ESPHome compile or hardware test.

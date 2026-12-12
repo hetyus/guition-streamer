@@ -1,0 +1,1 @@
+Diagnostic test: stereo retained; test PID 0x8001; UAC init and RX counters; volume compile fix; web version updated. No audio routing changes. Not compiled in ESPHome.

@@ -1,0 +1,1 @@
+Experimental software clock matching: 32 KiB queue, 100 ms startup, 80 ms target, 20 ms DMA, 239/240/241 input frames interpolated to 240 output frames. No hardware clock tuning or USB feedback modification. USB EQ bypassed. Not compiled or hardware tested.

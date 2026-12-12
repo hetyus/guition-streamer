@@ -1,0 +1,1 @@
+Manual USB selection, explicit network return, stop cancels USB selection. DMA auto-clear. GPIO5 battery ADC and approximate linear percentage. Interpolation retained for isolation; hardware clock tuning and full source arbitration not implemented. Untested build.

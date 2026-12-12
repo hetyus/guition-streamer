@@ -1,0 +1,2 @@
+0.6.14 experimental partial implementation
+USB local gain/mute via panel/web, host UAC callbacks still override same values. No host volume synchronization. Existing shared EQ and channel modes now apply to USB; nonblocking settings snapshot. I2S transport unchanged. Setup page WiFi enable/disable, Clock moved there. WiFi reboot timeout disabled. Existing fallback captive portal retained. On-screen SSID scan/password and multi-network manager NOT implemented. Build and hardware tests pending. USB glitches remain unresolved; EQ may increase CPU load.

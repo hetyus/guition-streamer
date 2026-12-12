@@ -1,0 +1,1 @@
+USB: 80 ms initial/recovery prebuffer, 10 ms PCM blocks, underrun and RX rate diagnostics. Existing worker priority retained to isolate timing changes. No network audio changes. Build and hardware testing pending.

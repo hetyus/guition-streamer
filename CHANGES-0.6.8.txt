@@ -1,0 +1,1 @@
+USB diagnostic: bypass EQ/DSP entirely; restore v0.6.6 mono mix and USB gain/mute. Replace callback mutex with nonblocking atomic gate; stop waits for in-flight write before deleting I2S. Network audio unchanged. USB stereo/EQ temporarily unavailable. Not compiled or hardware tested.

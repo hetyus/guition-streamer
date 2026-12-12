@@ -1,0 +1,6 @@
+Experimental source build, not compiled or hardware tested.
+UAC 1.3.2, fixed 48 kHz stereo 16-bit, shared existing speaker, USB gain/mute.
+USB starts only while network player idle. Network priority; arbitration needs hardware validation.
+USB audio UI on display, idle sleep blocked during active USB. Native USB serial logging and improv_serial disabled; use OTA/API logs. BOOT recovery if necessary.
+USB playback does not yet expose transport or metadata on web UI. No 44.1 kHz support. Existing EQ hook should apply on shared speaker; verify.
+Includes previous LVGL selector compile fix. Preserve secrets.yaml and back up previous version.

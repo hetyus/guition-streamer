@@ -1,0 +1,1137 @@
+substitutions:
+  firmware_version: "0.6.18"
+
+esphome:
+  name: guition-streamer
+  friendly_name: Guition Streamer
+  includes:
+    - logo_cache.h
+    - wifi_panel.h
+    - guition_components/dlna_renderer/eq_control.h
+  min_version: 2026.11.0
+  project:
+    name: diy.guition_streamer
+    version: ${firmware_version}
+
+esp32:
+  board: esp32-s3-devkitc-1
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  baud_rate: 0
+  on_message:
+    level: DEBUG
+    then:
+      - lambda: id(streamer_ui).observe_log(message);
+
+wifi:
+  id: streamer_wifi
+  reboot_timeout: 0s
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "Guition Streamer Setup"
+    password: !secret fallback_ap_password
+
+captive_portal:
+
+api:
+  reboot_timeout: 0s
+
+ota:
+  - platform: esphome
+
+
+i2s_audio:
+  - id: i2s_out
+    i2s_lrclk_pin: GPIO2
+    i2s_bclk_pin: GPIO42
+
+speaker:
+  - platform: i2s_audio
+    id: dac_speaker
+    i2s_audio_id: i2s_out
+    i2s_dout_pin: GPIO41
+    dac_type: external
+    sample_rate: 48000
+    bits_per_sample: 32bit
+    channel: stereo
+
+sendspin:
+  manufacturer: DIY
+  model: Guition JC3248W535
+  firmware_version: ${firmware_version}
+
+media_source:
+  - platform: audio_http
+    id: radio_http_source
+  - platform: sendspin
+    id: sendspin_source
+    initial_static_delay: 0ms
+
+media_player:
+  - platform: speaker_source
+    id: speaker_player
+    name: Guition Streamer
+    media_pipeline:
+      speaker: dac_speaker
+      sources:
+        - sendspin_source
+        - radio_http_source
+  - platform: sendspin
+    name: Sendspin Group
+
+text_sensor:
+  - platform: sendspin
+    type: title
+    id: ss_title
+    name: Track Title
+  - platform: sendspin
+    type: artist
+    id: ss_artist
+    name: Artist
+  - platform: sendspin
+    type: album
+    id: ss_album
+    name: Album
+
+# Local controls: no Home Assistant or Music Assistant required for HTTP radio.
+web_server:
+  port: 8080
+  version: 3
+  local: true
+
+# Keep the existing FLAC pipeline; add MP3 decoding for direct radio URLs.
+audio:
+  codecs:
+    mp3:
+
+text:
+  - platform: template
+    name: Radio URL
+    id: radio_url
+    mode: text
+    optimistic: true
+    restore_value: true
+    max_length: 255
+    initial_value: 'https://radio.musorok.org/listen/jazzy/jazzy.mp3'
+
+button:
+  - platform: template
+    name: Power Off
+    id: power_off
+    on_press:
+      - lambda: id(usb_audio).deselect();
+      - media_player.stop: speaker_player
+      - delay: 500ms
+      - light.turn_off: display_backlight
+      - delay: 300ms
+      - deep_sleep.enter: sleep_controller
+  - platform: template
+    name: Radio Play
+    on_press:
+      - lambda: id(streamer_ui).set_radio_context(id(radio_url).state, "Webrádió");
+      - lambda: id(usb_audio).deselect();
+      - media_player.play_media:
+          id: speaker_player
+          media_url: !lambda 'return id(radio_url).state;'
+  - platform: template
+    name: Radio Stop
+    on_press:
+      - lambda: id(streamer_ui).panel_command("Stop");
+  - platform: template
+    name: Jazzy Radio
+    on_press:
+      - lambda: id(streamer_ui).set_radio_context("https://radio.musorok.org/listen/jazzy/jazzy.mp3", "Jazzy Radio");
+      - lambda: id(usb_audio).deselect();
+      - media_player.play_media:
+          id: speaker_player
+          media_url: 'https://radio.musorok.org/listen/jazzy/jazzy.mp3'
+  - platform: template
+    name: Jazzy Cool
+    on_press:
+      - lambda: id(streamer_ui).set_radio_context("https://radio.musorok.org/listen/jazzycool/jazzycool.mp3", "Jazzy Cool");
+      - lambda: id(usb_audio).deselect();
+      - media_player.play_media:
+          id: speaker_player
+          media_url: 'https://radio.musorok.org/listen/jazzycool/jazzycool.mp3'
+  - platform: template
+    name: Jazzy Soul
+    on_press:
+      - lambda: id(streamer_ui).set_radio_context("https://radio.musorok.org/listen/jazzysoul/jazzysoul.mp3", "Jazzy Soul");
+      - lambda: id(usb_audio).deselect();
+      - media_player.play_media:
+          id: speaker_player
+          media_url: 'https://radio.musorok.org/listen/jazzysoul/jazzysoul.mp3'
+
+external_components:
+  - source:
+      type: local
+      path: guition_components
+    components: [dlna_renderer]
+
+dlna_renderer:
+  id: streamer_ui
+  media_player_id: speaker_player
+  usb_id: usb_audio
+  speaker_id: dac_speaker
+
+time:
+  - platform: sntp
+    id: wall_clock
+    timezone: Europe/Budapest
+
+http_request:
+  timeout: 4s
+
+image:
+  - platform: online_image
+    id: http_art
+    url: "http://127.0.0.1/unused"
+    format: AUTO
+    type: RGB565
+    resize: 116x116
+    update_interval: never
+    on_download_finished:
+      - lambda: id(art_busy) = false; id(http_art_ready) = true;
+      - lvgl.image.update:
+          id: http_art_widget
+          src: http_art
+      - lambda: |-
+          if (id(art_is_radio)) { guition_logo_cache::save(id(art_url), lv_image_get_src(id(http_art_widget))); id(streamer_ui).logo_prepared(id(art_url)); }
+          lv_obj_update_layout(id(http_art_widget));
+          lv_obj_set_pos(id(http_art_widget), 8 + (116 - lv_obj_get_width(id(http_art_widget))) / 2, 48 + (116 - lv_obj_get_height(id(http_art_widget))) / 2);
+    on_error:
+      - lambda: id(art_busy) = false; id(http_art_ready) = false; if (id(art_is_radio)) id(streamer_ui).logo_prepared(id(art_url));
+  - platform: sendspin
+    id: ss_art_slot
+    format: JPEG
+    type: RGB565
+    resize: 116x116
+    current_image:
+      id: ss_art
+    on_image_display:
+      - lvgl.image.update:
+          id: ss_art_widget
+          src: ss_art
+      - lambda: id(ss_art_ready) = true;
+    on_image_clear:
+      - lambda: id(ss_art_ready) = false;
+
+globals:
+  - id: art_is_radio
+    type: bool
+    initial_value: 'false'
+  - id: last_media_key
+    type: std::string
+    initial_value: '""'
+  - id: media_wake_pending
+    type: bool
+    initial_value: 'false'
+  - id: art_url
+    type: std::string
+    initial_value: '""'
+  - id: art_busy
+    type: bool
+    initial_value: 'false'
+  - id: http_art_ready
+    type: bool
+    initial_value: 'false'
+  - id: ss_art_ready
+    type: bool
+    initial_value: 'false'
+  - id: usb_profile_active
+    type: int
+    initial_value: '0'
+  - id: usb_display_paused
+    type: bool
+    initial_value: 'false'
+  - id: last_touch
+    type: uint32_t
+    initial_value: '0'
+  - id: idle_since
+    type: uint32_t
+    initial_value: '0'
+  - id: saver_active
+    type: bool
+    initial_value: 'false'
+
+number:
+  - platform: template
+    name: USB exclusive display timeout
+    id: usb_display_timeout
+    min_value: 5
+    max_value: 120
+    step: 5
+    optimistic: true
+    restore_value: true
+    initial_value: 15
+  - platform: template
+    name: Screen saver timeout
+    id: saver_timeout
+    min_value: 0
+    max_value: 600
+    step: 15
+    optimistic: true
+    restore_value: true
+    initial_value: 60
+    unit_of_measurement: s
+
+  - platform: template
+    name: Normal brightness
+    id: normal_brightness
+    min_value: 10
+    max_value: 100
+    step: 5
+    optimistic: true
+    restore_value: true
+    initial_value: 80
+  - platform: template
+    name: Saver brightness
+    id: saver_brightness
+    min_value: 5
+    max_value: 100
+    step: 5
+    optimistic: true
+    restore_value: true
+    initial_value: 35
+  - platform: template
+    name: Idle deep sleep minutes
+    id: idle_sleep
+    min_value: 0
+    max_value: 60
+    step: 5
+    optimistic: true
+    restore_value: true
+    initial_value: 0
+
+sensor:
+  - platform: adc
+    pin: GPIO5
+    id: battery_voltage
+    name: Battery voltage
+    attenuation: 12db
+    samples: 16
+    update_interval: 30s
+    filters:
+      - multiply: 1.715
+  - platform: template
+    name: Battery level (estimate)
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    update_interval: 30s
+    lambda: return std::max(0.0f, std::min(100.0f, (id(battery_voltage).state-3.3f)*100.0f/0.9f));
+
+switch:
+  - platform: template
+    name: USB diagnostics
+    id: usb_diagnostics
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+  - platform: template
+    name: USB Audio Enabled
+    id: usb_enabled
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    turn_on_action:
+      - lambda: id(usb_audio).set_allowed(true);
+    turn_off_action:
+      - lambda: id(usb_audio).set_allowed(false);
+  - platform: template
+    name: Wake display on media change
+    id: wake_on_media
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+
+select:
+  - platform: template
+    name: USB performance mode
+    id: usb_profile
+    optimistic: true
+    restore_value: true
+    options: ["Normal", "Optimized", "Exclusive"]
+    initial_option: "Normal"
+  - platform: template
+    name: Screen saver mode
+    id: saver_mode
+    optimistic: true
+    restore_value: true
+    options: ["Off", "Clock", "Blank"]
+    initial_option: "Clock"
+
+interval:
+  - interval: 250ms
+    then:
+      - lambda: |-
+          int desired = !id(usb_audio).selected() ? 0 : id(usb_profile).current_option() == "Exclusive" ? 2 : id(usb_profile).current_option() == "Optimized" ? 1 : 0;
+          id(usb_audio).set_diagnostics(desired == 0 && id(usb_diagnostics).state);
+          id(streamer_ui).set_usb_profile(desired);
+      - if:
+          condition:
+            lambda: return id(usb_audio).selected() && id(usb_profile).current_option() == "Exclusive" && id(usb_profile_active) != 2;
+          then:
+            - lambda: id(usb_profile_active) = 2; id(last_touch) = millis(); id(media_wake_pending) = false;
+            - wifi.disable:
+      - if:
+          condition:
+            lambda: return id(usb_profile_active) == 2 && (!id(usb_audio).selected() || id(usb_profile).current_option() != "Exclusive");
+          then:
+            - lambda: id(usb_profile_active) = 0;
+            - wifi.enable:
+            - if:
+                condition:
+                  lambda: return id(usb_display_paused);
+                then:
+                  - lvgl.resume:
+                  - lambda: id(usb_display_paused) = false; id(last_touch) = millis();
+                  - light.turn_on:
+                      id: display_backlight
+                      brightness: !lambda return id(normal_brightness).state / 100.0f;
+      - if:
+          condition:
+            lambda: return id(usb_profile_active) == 2 && !id(usb_display_paused) && millis() - id(last_touch) >= uint32_t(id(usb_display_timeout).state * 1000);
+          then:
+            - lambda: id(usb_display_paused) = true;
+            - light.turn_off: display_backlight
+            - lvgl.pause:
+  - interval: 1s
+    then:
+      - lambda: |-
+          if (id(usb_display_paused)) return;
+          if (lv_screen_active() == id(wifi_page)->obj) {
+            guition_wifi::actual(id(wifi_actual), id(streamer_wifi).is_connected());
+          }
+          lv_label_set_text(id(usb_profile_label), std::string(id(usb_profile).current_option()).c_str());
+          if (lv_screen_active() == id(setup_page)->obj) lv_label_set_text(id(eq_toggle_label), esphome::streamer_eq::enabled() ? "EQ ON" : "EQ OFF");
+          if (id(usb_audio).selected() && id(usb_profile).current_option() != "Normal") {
+            if (lv_screen_active() == id(main_page)->obj) {
+              auto set = [](lv_obj_t *o, const std::string &v) { if(v != lv_label_get_text(o)) lv_label_set_text(o,v.c_str()); };
+              set(id(source_label), "USB Audio"); set(id(usb_select_label), "Network");
+              set(id(artist_label), ""); set(id(title_label), "USB lejátszás"); set(id(album_label), "48 kHz / 16 bit");
+              lv_obj_set_y(id(title_label), 48);
+              lv_obj_update_layout(id(title_label));
+              lv_obj_set_y(id(album_label), 48 + lv_obj_get_height(id(title_label)) + 6);
+              set(id(state_label), "");
+              set(id(volume_label), std::to_string(id(usb_audio).gain()) + "%");
+              lv_obj_add_flag(id(http_art_widget), LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(id(ss_art_widget), LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(id(art_placeholder), LV_OBJ_FLAG_HIDDEN);
+            }
+            return;
+          }
+          using esphome::media_source::MediaSourceState;
+          auto ss = id(sendspin_source).get_state();
+          auto hs = id(radio_http_source).get_state();
+          id(streamer_ui).update_metadata(ss == MediaSourceState::PLAYING || ss == MediaSourceState::PAUSED,
+              hs == MediaSourceState::PLAYING || hs == MediaSourceState::PAUSED,
+              id(ss_artist).state, id(ss_title).state, id(ss_album).state);
+          if (id(speaker_player).state != esphome::media_player::MEDIA_PLAYER_STATE_IDLE) id(idle_since) = millis();
+          auto now = id(wall_clock).now();
+          auto clock = now.is_valid() ? now.strftime("%H:%M") : std::string("--:--");
+          auto changed = [](lv_obj_t *obj, const std::string &value) {
+            if (value != lv_label_get_text(obj)) lv_label_set_text(obj, value.c_str());
+          };
+          auto info = id(streamer_ui).panel_info();
+          if (id(usb_audio).selected()) { info = {"USB Audio", "", "USB lejátszás", "48 kHz / 16 bit", id(usb_audio).active() ? "PLAYING" : "STOPPED", ""}; id(idle_since) = millis(); }
+          auto media_key = info[0] + "\n" + info[1] + "\n" + info[2] + "\n" + info[3];
+          if (media_key != id(last_media_key)) {
+            if (id(saver_active) && id(wake_on_media).state && info[0] != "Idle" && !id(last_media_key).empty()) id(media_wake_pending) = true;
+            id(last_media_key) = media_key;
+          }
+          auto pending_logo = id(streamer_ui).pending_logo();
+          if (!pending_logo.empty() && !id(art_busy)) {
+            if (pending_logo != id(art_url) || !id(http_art_ready)) {
+              id(art_url) = pending_logo; id(http_art_ready) = false; id(art_is_radio) = true;
+              lv_obj_add_flag(id(http_art_widget), LV_OBJ_FLAG_HIDDEN);
+              if (auto *cached = guition_logo_cache::get(pending_logo)) {
+                lv_image_set_src(id(http_art_widget), cached);
+                lv_obj_set_pos(id(http_art_widget), 8 + (116 - cached->header.w) / 2, 48 + (116 - cached->header.h) / 2);
+                id(http_art_ready) = true;
+                id(streamer_ui).logo_prepared(pending_logo);
+              } else {
+                id(art_busy) = true;
+                id(http_art).set_url(pending_logo); id(http_art).update();
+              }
+            } else { id(streamer_ui).logo_prepared(pending_logo); }
+          }
+          if (id(saver_active)) {
+            changed(id(saver_clock), clock);
+          } else if (lv_screen_active() == id(main_page)->obj) {
+            changed(id(source_label), info[0]);
+            changed(id(usb_select_label), id(usb_audio).selected() ? "Network" : "USB Audio");
+            if (id(battery_voltage).has_state()) changed(id(battery_label), str_sprintf("%.0f%%", std::max(0.0f, std::min(100.0f, (id(battery_voltage).state-3.3f)*100.0f/0.9f))));
+            if (lv_obj_get_style_max_height(id(artist_label), LV_PART_MAIN) != 58) lv_obj_set_style_max_height(id(artist_label), 58, 0);
+            changed(id(artist_label), info[1]);
+            if (lv_obj_get_style_max_height(id(title_label), LV_PART_MAIN) != 82) lv_obj_set_style_max_height(id(title_label), 82, 0);
+            changed(id(title_label), info[2]);
+            if (lv_obj_get_style_max_height(id(album_label), LV_PART_MAIN) != 54) lv_obj_set_style_max_height(id(album_label), 54, 0);
+            changed(id(album_label), info[3]);
+            lv_obj_update_layout(id(artist_label));
+            lv_obj_set_y(id(title_label), 48 + (info[1].empty() ? 0 : lv_obj_get_height(id(artist_label)) + 6));
+            lv_obj_update_layout(id(title_label));
+            lv_obj_set_y(id(album_label), lv_obj_get_y(id(title_label)) + (info[2].empty() ? 0 : lv_obj_get_height(id(title_label)) + 6));
+            changed(id(state_label), info[4] == "PLAYING" ? "" : info[4] == "PAUSED_PLAYBACK" ? "Szünet" : "");
+            changed(id(play_icon), info[4] == "PLAYING" ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
+            bool ss_art_visible = info[0] == "Sendspin / MA" && id(ss_art_ready);
+            bool http_art_visible = !info[5].empty() && info[5] == id(art_url) && id(http_art_ready) && !id(art_busy);
+            auto visibility = [](lv_obj_t *obj, bool show) {
+              if (show && lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) lv_obj_remove_flag(obj, LV_OBJ_FLAG_HIDDEN);
+              else if (!show && !lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+            };
+            visibility(id(ss_art_widget), ss_art_visible);
+            visibility(id(http_art_widget), http_art_visible);
+            visibility(id(art_placeholder), !ss_art_visible && !http_art_visible);
+            if (pending_logo.empty() && !id(art_busy) && info[0] == "DLNA / HTTP" && info[5] != id(art_url)) {
+              id(art_is_radio) = false;
+              id(art_url) = info[5];
+              id(http_art_ready) = false;
+              if (!info[5].empty()) {
+                id(art_busy) = true;
+                id(http_art).set_url(info[5]);
+                id(http_art).update();
+              }
+            }
+            changed(id(volume_label), std::to_string(id(usb_audio).selected() ? id(usb_audio).gain() : int(id(speaker_player).volume * 100 + 0.5f)) + "%");
+            changed(id(clock_label), clock);
+          }
+      - if:
+          condition:
+            lambda: return !id(usb_display_paused) && id(usb_profile_active) != 2 && id(media_wake_pending);
+          then:
+            - lambda: id(media_wake_pending) = false; id(saver_active) = false; id(last_touch) = millis();
+            - light.turn_on:
+                id: display_backlight
+                brightness: !lambda return id(normal_brightness).state / 100.0f;
+            - lvgl.page.show: main_page
+      - if:
+          condition:
+            lambda: return id(usb_profile_active) != 2 && id(saver_mode).current_option() != "Off" && !id(saver_active) && id(saver_timeout).state > 0 && millis() - id(last_touch) >= uint32_t(id(saver_timeout).state * 1000);
+          then:
+            - lambda: id(saver_active) = true;
+            - lvgl.page.show: saver_page
+            - light.turn_on:
+                id: display_backlight
+                brightness: !lambda 'return id(saver_mode).current_option() == "Blank" ? 0.0f : id(saver_brightness).state / 100.0f;'
+
+      - if:
+          condition:
+            lambda: return !id(usb_audio).selected() && id(idle_sleep).state > 0 && id(speaker_player).state == esphome::media_player::MEDIA_PLAYER_STATE_IDLE && millis() - id(idle_since) >= uint32_t(id(idle_sleep).state * 60000);
+          then:
+            - button.press: power_off
+
+spi:
+  id: display_qspi
+  type: quad
+  clk_pin: GPIO47
+  data_pins: [GPIO21, GPIO48, GPIO40, GPIO39]
+
+i2c:
+  id: touch_bus
+  sda: GPIO4
+  scl: GPIO8
+  frequency: 400kHz
+
+output:
+  - platform: ledc
+    id: backlight_pwm
+    pin: GPIO1
+
+light:
+  - platform: monochromatic
+    id: display_backlight
+    name: Display backlight
+    output: backlight_pwm
+    restore_mode: ALWAYS_ON
+    default_transition_length: 0s
+
+display:
+  - platform: mipi_spi
+    model: JC3248W535
+    id: panel_display
+    spi_id: display_qspi
+    data_rate: 40MHz
+    update_interval: never
+    auto_clear_enabled: false
+
+touchscreen:
+  - platform: axs15231
+    id: panel_touch
+    display: panel_display
+    i2c_id: touch_bus
+    update_interval: 30ms
+    on_touch:
+      - lambda: id(last_touch) = millis(); id(idle_since) = millis();
+      - if:
+          condition:
+            lambda: return id(usb_display_paused);
+          then:
+            - lvgl.resume:
+            - lambda: id(usb_display_paused) = false; id(saver_active) = false;
+            - lvgl.page.show: main_page
+            - light.turn_on:
+                id: display_backlight
+                brightness: !lambda return id(normal_brightness).state / 100.0f;
+      - if:
+          condition:
+            lambda: return id(saver_active);
+          then:
+            - lambda: id(saver_active) = false;
+            - light.turn_on:
+                id: display_backlight
+                brightness: !lambda return id(normal_brightness).state / 100.0f;
+            - lvgl.page.show: main_page
+
+deep_sleep:
+  id: sleep_controller
+  wakeup_pin:
+    number: GPIO3
+    inverted: true
+  wakeup_pin_mode: KEEP_AWAKE
+
+font:
+  - file: "gfonts://Roboto"
+    id: panel_font
+    size: 20
+    glyphsets: [GF_Latin_Core, GF_Latin_Plus]
+
+lvgl:
+  default_font: panel_font
+  rotation: 180
+  displays: [panel_display]
+  touchscreens: [panel_touch]
+  pages:
+    - id: main_page
+      bg_color: 0x101820
+      widgets:
+        - obj:
+            x: 8
+            y: 48
+            width: 116
+            height: 116
+            bg_color: 0x202C36
+            border_width: 0
+            radius: 8
+            widgets:
+              - label:
+                  id: art_placeholder
+                  align: CENTER
+                  text_font: montserrat_28
+                  text_color: 0x8195A5
+                  text: "\uF001"
+        - image:
+            id: http_art_widget
+            x: 8
+            y: 48
+            src: http_art
+            hidden: true
+        - image:
+            id: ss_art_widget
+            x: 8
+            y: 48
+            src: ss_art
+            hidden: true
+        - label:
+            id: clock_label
+            x: 244
+            y: 10
+            width: 68
+            text_align: RIGHT
+            text_font: montserrat_16
+            text_color: 0xE2EDF5
+            long_mode: DOT
+            text: "--:--"
+        - label:
+            id: battery_label
+            x: 184
+            y: 10
+            width: 58
+            text_font: montserrat_16
+            text: "--%"
+        - label:
+            id: source_label
+            x: 8
+            y: 8
+            width: 174
+            text_color: 0xE2EDF5
+            long_mode: DOT
+            text: "Idle"
+        - label:
+            id: artist_label
+            x: 132
+            y: 48
+            width: 180
+            height: SIZE_CONTENT
+            text_color: 0xE2EDF5
+            long_mode: DOT
+            text: ""
+        - label:
+            id: title_label
+            x: 132
+            y: 112
+            width: 180
+            height: SIZE_CONTENT
+            text_color: 0xE2EDF5
+            long_mode: DOT
+            text: ""
+        - label:
+            id: album_label
+            x: 132
+            y: 200
+            width: 180
+            height: SIZE_CONTENT
+            text_color: 0xE2EDF5
+            long_mode: DOT
+            text: ""
+        - label:
+            id: state_label
+            x: 132
+            y: 260
+            width: 180
+            height: 24
+            text_color: 0xE2EDF5
+            long_mode: DOT
+            text: ""
+        - label:
+            id: volume_label
+            x: 125
+            y: 362
+            width: 75
+            text_color: 0xE2EDF5
+            long_mode: DOT
+            text: "50%"
+        - button:
+            x: 8
+            y: 222
+            width: 116
+            height: 34
+            bg_color: 0x202C36
+            widgets:
+              - label:
+                  id: usb_select_label
+                  align: CENTER
+                  text: "USB Audio"
+            on_click:
+              - lambda: |-
+                  id(streamer_ui).panel_command(id(usb_audio).selected() ? "Network" : "USB");
+        - button:
+            x: 8
+            y: 300
+            width: 96
+            height: 40
+            bg_color: 0x202C36
+            border_width: 0
+            radius: 10
+            widgets:
+              - label:
+                  align: CENTER
+                  text_font: montserrat_24
+                  text: "\uF048"
+            on_click:
+              - lambda: id(streamer_ui).panel_command("Previous");
+        - button:
+            x: 112
+            y: 300
+            width: 96
+            height: 40
+            bg_color: 0x202C36
+            border_width: 0
+            radius: 10
+            widgets:
+              - label:
+                  align: CENTER
+                  id: play_icon
+                  text_font: montserrat_24
+                  text: "\uF04B"
+            on_click:
+              - lambda: id(streamer_ui).panel_toggle();
+        - button:
+            x: 216
+            y: 300
+            width: 96
+            height: 40
+            bg_color: 0x202C36
+            border_width: 0
+            radius: 10
+            widgets:
+              - label:
+                  align: CENTER
+                  text_font: montserrat_24
+                  text: "\uF051"
+            on_click:
+              - lambda: id(streamer_ui).panel_command("Next");
+        - button:
+            x: 8
+            y: 352
+            width: 96
+            height: 40
+            bg_color: 0x202C36
+            border_width: 0
+            radius: 10
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "Vol -"
+            on_click:
+              - lambda: id(streamer_ui).panel_volume(-5);
+        - button:
+            x: 216
+            y: 352
+            width: 96
+            height: 40
+            bg_color: 0x202C36
+            border_width: 0
+            radius: 10
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "Vol +"
+            on_click:
+              - lambda: id(streamer_ui).panel_volume(5);
+        - button:
+            x: 8
+            y: 404
+            width: 148
+            height: 38
+            bg_color: 0x202C36
+            border_width: 0
+            radius: 10
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "Stations"
+            on_click:
+              - lambda: |-
+                  auto list = id(streamer_ui).panel_stations();
+                  lv_obj_clean(id(station_list));
+                  for (const auto &station : list) {
+                    auto *btn = lv_button_create(id(station_list));
+                    lv_obj_set_size(btn, 280, 62);
+                    lv_obj_set_style_bg_color(btn, lv_color_hex(0x25323D), 0);
+                    auto *label = lv_label_create(btn);
+                    lv_label_set_text(label, station[0].c_str());
+                    lv_obj_set_width(label, 260);
+                    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+                    lv_obj_center(label);
+                    auto *entry = new std::vector<std::string>(station);
+                    lv_obj_add_event_cb(btn, [](lv_event_t *e) {
+                      auto *entry = static_cast<std::vector<std::string> *>(lv_event_get_user_data(e));
+                      if (lv_event_get_code(e) == LV_EVENT_DELETE) { delete entry; return; }
+                      if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+                      id(streamer_ui).panel_radio((*entry)[1], (*entry)[0], (*entry)[2]);
+                    }, LV_EVENT_ALL, entry);
+                  }
+              - lvgl.page.show: stations_page
+        - button:
+            x: 164
+            y: 404
+            width: 148
+            height: 38
+            bg_color: 0x202C36
+            border_width: 0
+            radius: 10
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "Stop"
+            on_click:
+              - lambda: id(streamer_ui).panel_command("Stop");
+        - button:
+            x: 8
+            y: 446
+            width: 148
+            height: 30
+            bg_color: 0x202C36
+            border_width: 0
+            radius: 10
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "Setup"
+            on_click:
+              - lvgl.page.show: setup_page
+        - button:
+            x: 164
+            y: 446
+            width: 148
+            height: 30
+            bg_color: 0x202C36
+            border_width: 0
+            radius: 10
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "Power Off"
+            on_click:
+              - button.press: power_off
+    - id: setup_page
+      bg_color: 0x101820
+      widgets:
+        - label:
+            x: 12
+            y: 12
+            text: "Setup / WiFi"
+        - button:
+            x: 8
+            y: 55
+            width: 148
+            height: 55
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "WiFi ON"
+            on_click:
+              - if:
+                  condition:
+                    lambda: return id(usb_profile_active) != 2;
+                  then:
+                    - wifi.enable:
+        - button:
+            x: 164
+            y: 55
+            width: 148
+            height: 55
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "WiFi OFF"
+            on_click:
+              - wifi.disable:
+        - button:
+            x: 8
+            y: 120
+            width: 304
+            height: 55
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "WiFi networks"
+            on_click:
+              - if:
+                  condition:
+                    lambda: return !id(usb_audio).selected();
+                  then:
+                    - lvgl.page.show: wifi_page
+
+        - button:
+            x: 8
+            y: 190
+            width: 304
+            height: 55
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "Clock"
+            on_click:
+              - lambda: id(saver_active) = true;
+              - lvgl.page.show: saver_page
+              - light.turn_on:
+                  id: display_backlight
+                  brightness: !lambda 'return id(saver_mode).current_option() == "Blank" ? 0.0f : id(saver_brightness).state / 100.0f;'
+        - button:
+            x: 8
+            y: 260
+            width: 304
+            height: 65
+            widgets:
+              - label:
+                  id: usb_profile_label
+                  align: CENTER
+                  text: "Normal"
+            on_click:
+              - lambda: |-
+                  auto c = id(usb_profile).make_call();
+                  auto v = id(usb_profile).current_option();
+                  c.set_option(v == "Normal" ? "Optimized" : v == "Optimized" ? "Exclusive" : "Normal"); c.perform();
+        - button:
+            x: 8
+            y: 340
+            width: 304
+            height: 55
+            widgets:
+              - label:
+                  id: eq_toggle_label
+                  align: CENTER
+                  text: "EQ OFF"
+            on_click:
+              - lambda: esphome::streamer_eq::toggle();
+        - button:
+            x: 8
+            y: 410
+            width: 304
+            height: 62
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "Back"
+            on_click:
+              - lvgl.page.show: main_page
+    - id: wifi_page
+      bg_color: 0x101820
+      scrollable: false
+      widgets:
+        - label:
+            id: wifi_actual
+            align: TOP_LEFT
+            x: 8
+            y: 3
+            width: 304
+            text_font: montserrat_14
+            text_color: 0xFFFFFF
+            text: "Checking WiFi..."
+        - label:
+            id: wifi_status
+            align: TOP_LEFT
+            x: 8
+            y: 48
+            width: 304
+            text_font: montserrat_14
+            text_color: 0xFFFFFF
+            text: "Select network"
+        - button:
+            align: TOP_LEFT
+            x: 8
+            y: 72
+            width: 145
+            height: 34
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "Scan"
+            on_click:
+              - lambda: |-
+                  if (id(usb_audio).selected() || id(speaker_player).state != esphome::media_player::MEDIA_PLAYER_STATE_IDLE) { lv_label_set_text(id(wifi_status), "Stop playback first"); return; }
+                  if (!id(streamer_wifi).is_connected()) { lv_label_set_text(id(wifi_status), "Enter SSID manually"); return; }
+                  guition_wifi::scan(id(wifi_choices)->obj, id(wifi_status));
+        - button:
+            align: TOP_LEFT
+            x: 167
+            y: 72
+            width: 145
+            height: 34
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "Back"
+            on_click:
+              - lambda: lv_textarea_set_text(id(wifi_pass_input), "");
+              - lvgl.page.show: setup_page
+        - dropdown:
+            id: wifi_choices
+            align: TOP_LEFT
+            x: 8
+            y: 108
+            width: 304
+            height: 34
+            text_font: montserrat_16
+            options: ["Scan networks"]
+            on_value:
+              - lambda: guition_wifi::choose(id(wifi_choices)->obj, id(wifi_ssid_input), id(wifi_pass_input));
+        - textarea:
+            id: wifi_ssid_input
+            align: TOP_LEFT
+            x: 8
+            y: 145
+            width: 304
+            height: 34
+            one_line: true
+            max_length: 32
+            placeholder_text: "SSID"
+            on_click:
+              - lambda: lv_keyboard_set_textarea(id(wifi_keyboard)->obj, id(wifi_ssid_input));
+        - textarea:
+            id: wifi_pass_input
+            align: TOP_LEFT
+            x: 8
+            y: 182
+            width: 304
+            height: 34
+            one_line: true
+            password_mode: true
+            max_length: 64
+            placeholder_text: "Password"
+            on_click:
+              - lambda: lv_keyboard_set_textarea(id(wifi_keyboard)->obj, id(wifi_pass_input));
+        - button:
+            align: TOP_LEFT
+            x: 8
+            y: 219
+            width: 304
+            height: 38
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "Connect / Save"
+            on_click:
+              - if:
+                  condition:
+                    lambda: return !id(usb_audio).selected() && id(speaker_player).state == esphome::media_player::MEDIA_PLAYER_STATE_IDLE && strlen(lv_textarea_get_text(id(wifi_ssid_input))) > 0;
+                  then:
+                    - lambda: lv_label_set_text(id(wifi_status), "Connecting...");
+                    - wifi.configure:
+                        ssid: !lambda return std::string(lv_textarea_get_text(id(wifi_ssid_input)));
+                        password: !lambda return std::string(lv_textarea_get_text(id(wifi_pass_input)));
+                        save: true
+                        timeout: 30s
+                        on_connect:
+                          - lambda: |-
+                              lv_label_set_text(id(wifi_status), "Connected / save requested");
+                              lv_textarea_set_text(id(wifi_pass_input), "");
+                        on_error:
+                          - lambda: lv_label_set_text(id(wifi_status), "Connection failed");
+                  else:
+                    - lambda: lv_label_set_text(id(wifi_status), "Stop playback / enter SSID");
+        - keyboard:
+            id: wifi_keyboard
+            align: TOP_LEFT
+            x: 0
+            y: 263
+            width: 320
+            height: 209
+            text_font: montserrat_16
+            textarea: wifi_ssid_input
+    - id: stations_page
+      bg_color: 0x101820
+      widgets:
+        - obj:
+            id: station_list
+            x: 8
+            y: 8
+            width: 304
+            height: 390
+            bg_color: 0x101820
+            layout:
+              type: FLEX
+              flex_flow: COLUMN
+            scrollable: true
+            widgets:
+              - label:
+                  text: ""
+        - button:
+            x: 8
+            y: 410
+            width: 304
+            height: 62
+            bg_color: 0x25323D
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "Back"
+            on_click:
+              - lvgl.page.show: main_page
+    - id: saver_page
+      bg_color: 0x000000
+      bg_opa: COVER
+      widgets:
+        - label:
+            id: saver_clock
+            align: CENTER
+            text_font: montserrat_48
+            width: 300
+            text_align: CENTER
+            text_color: 0xE2EDF5
+            long_mode: DOT
+            text: "--:--"

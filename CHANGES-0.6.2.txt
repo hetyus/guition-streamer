@@ -1,0 +1,1 @@
+USB PCM: dedicated FreeRTOS consumer, 32 KiB stream buffer, retry partial speaker writes, diagnostics written/retries/queued. USB descriptor unchanged. Build and hardware test pending.

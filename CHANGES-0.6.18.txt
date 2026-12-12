@@ -1,0 +1,1 @@
+USB gain uses ESPHome 2026.11.2 -49 dB to 0 dB curve, Q16 lookup table; zero is mute. Existing gain ramp retained. UAC patch invoked during native IDF CMake configuration after dependency resolution; fails build on patch failure. No DSP, WiFi or I2S changes. Native Windows build and hardware tests pending.

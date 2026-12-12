@@ -1,0 +1,1 @@
+WiFi page: connected-state scan, RSSI, manual SSID, masked password, keyboard, native wifi.configure save. Scan/connect only while USB deselected and network player idle. Scan is synchronous. Multiple saved networks and automatic UAC patch application deferred. UAC source and patch unchanged; link guard requires patched library. No ESPHome build or hardware test.

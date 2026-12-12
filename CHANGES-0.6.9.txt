@@ -1,0 +1,1 @@
+USB: 16 KiB stream buffer, 40 ms prefill, 5 ms writes, worker core 1 priority 18, DMA 8 x 240 frames. USB callback nonblocking. Queue underruns are not hardware DMA underruns. DSP remains bypassed. UAC configuration unchanged. Not compiled or hardware tested.

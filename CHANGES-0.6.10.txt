@@ -1,0 +1,1 @@
+USB: initial 40 ms priming only; variable frame-aligned writes up to 5 ms; 16 x 240 DMA frames (80 ms nominal); queue_empty_waits counts software queue empty polls, not hardware underruns. Existing overflow, skipped and write errors retained. Core and priority unchanged. Not compiled or hardware tested.
