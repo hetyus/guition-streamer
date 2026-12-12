@@ -43,9 +43,12 @@ captive_portal:
 
 api:
   reboot_timeout: 0s
+  encryption:
+    key: !secret api_encryption_key
 
 ota:
   - platform: esphome
+    password: !secret ota_password
 
 
 i2s_audio:
